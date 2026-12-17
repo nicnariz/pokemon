@@ -40,6 +40,19 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:
 .c.own .num::after{content:" ✓";color:var(--n)}
 .c .wish{position:absolute;top:5px;right:7px;color:var(--w);font-size:14px;display:none}
 .c.w .wish{display:block}
+.c .cam{position:absolute;top:4px;left:6px;font-size:12px;display:none}
+.c.ph .cam{display:block}
+.phs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
+.phs img{width:100%;aspect-ratio:5/7;object-fit:cover;border-radius:8px;border:1px solid var(--line);background:var(--card2)}
+.phs .add{aspect-ratio:5/7;border:1px dashed var(--fa);color:var(--fa);border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;background:transparent}
+.phs .add b{font-size:26px;font-weight:400}
+#gal{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:8px}
+#gal figure{margin:0}
+#gal img{width:100%;aspect-ratio:5/7;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+#gal figcaption{font-size:12px;text-align:center;margin-top:3px}
+#dV{padding:8px;width:min(96vw,520px)}
+#dV img{width:100%;max-height:72vh;object-fit:contain;border-radius:10px;display:block}
+#dV .btns{justify-content:space-between}
 .c img{width:72px;height:72px;image-rendering:pixelated;opacity:.9;filter:brightness(0) invert(1);transition:.2s}
 .c.own img{opacity:1;filter:none}
 .num{font-size:11px;color:var(--mut)}
@@ -111,6 +124,7 @@ textarea.full{height:70px;resize:vertical}
 </header>
 <main id="g"></main>
 <footer>
+  <button id="bGal">🖼️ Full Arts</button>
   <button id="bStats">📊 Estatísticas</button>
   <button id="bData">💾 Backup</button>
 </footer>
@@ -121,12 +135,26 @@ textarea.full{height:70px;resize:vertical}
   <div class="q"><span class="lb"><i style="background:var(--n)"></i>Normal</span><button data-d="-1" data-k="n">−</button><output id="qn">0</output><button data-d="1" data-k="n">+</button></div>
   <div class="q"><span class="lb"><i style="background:var(--f)"></i>Foil</span><button data-d="-1" data-k="f">−</button><output id="qf">0</output><button data-d="1" data-k="f">+</button></div>
   <div class="q"><span class="lb"><i style="background:var(--fa)"></i>Full Art</span><button data-d="-1" data-k="fa">−</button><output id="qfa">0</output><button data-d="1" data-k="fa">+</button></div>
+  <div id="pPh"><label class="fld">📷 Fotos das cartas Full Art</label><div class="phs" id="phs"></div></div>
+  <input type="file" id="phIn" accept="image/*" hidden>
   <button id="pW" class="wbtn">♡ Adicionar aos desejos</button>
   <label class="fld" for="pS">Sets / coleções (separe por vírgula)</label>
   <input id="pS" class="full" list="setList" placeholder="Ex.: 151, Evoluções Prismáticas">
   <datalist id="setList"></datalist>
   <label class="fld" for="pO">Anotações</label>
   <textarea id="pO" class="full" placeholder="Estado da carta, onde está guardada, troca…"></textarea>
+</dialog>
+
+<dialog id="dG">
+  <button class="x" data-close>✕</button>
+  <h2>Minhas Full Arts</h2>
+  <div id="galInfo" class="mut"></div>
+  <div id="gal"></div>
+</dialog>
+
+<dialog id="dV">
+  <img id="vImg" alt="">
+  <div class="btns"><button id="vDel">🗑️ Apagar foto</button><button id="vGo">Abrir ficha</button><button data-close>Fechar</button></div>
 </dialog>
 
 <dialog id="dS">
@@ -142,7 +170,7 @@ textarea.full{height:70px;resize:vertical}
   <div class="btns">
     <button id="bDown">⬇️ Salvar arquivo de backup</button>
     <button id="bUp">⬆️ Restaurar de arquivo</button>
-    <button id="bCopy">📋 Copiar como texto</button>
+    <button id="bCopy">📋 Copiar como texto (sem fotos)</button>
     <button id="bPaste">📥 Colar texto</button>
   </div>
   <input type="file" id="fIn" accept=".json,application/json,text/plain" hidden>
@@ -168,9 +196,14 @@ const pad=i=>"#"+String(i).padStart(4,"0");
 /* ---------- banco local (IndexedDB) ---------- */
 let data={};
 const DB={db:null,
-  open(){return new Promise((res,rej)=>{const r=indexedDB.open("pokedex-tcg",1);r.onupgradeneeded=()=>r.result.createObjectStore("kv");r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>rej(r.error)})},
+  open(){return new Promise((res,rej)=>{const r=indexedDB.open("pokedex-tcg",2);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains("kv"))d.createObjectStore("kv");if(!d.objectStoreNames.contains("photos"))d.createObjectStore("photos")};r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>rej(r.error)})},
   get(k){return new Promise((res,rej)=>{const r=this.db.transaction("kv").objectStore("kv").get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})},
-  put(k,v){return new Promise((res,rej)=>{const tx=this.db.transaction("kv","readwrite");tx.objectStore("kv").put(v,k);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}};
+  put(k,v){return new Promise((res,rej)=>{const tx=this.db.transaction("kv","readwrite");tx.objectStore("kv").put(v,k);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})},
+  pget(i){return new Promise((res,rej)=>{if(!this.db)return res(mem[i]||[]);const r=this.db.transaction("photos").objectStore("photos").get(+i);r.onsuccess=()=>res(r.result||[]);r.onerror=()=>rej(r.error)})},
+  pput(i,arr){return new Promise((res,rej)=>{if(!this.db){mem[i]=arr;return res()}const tx=this.db.transaction("photos","readwrite");const st=tx.objectStore("photos");arr.length?st.put(arr,+i):st.delete(+i);tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})},
+  pall(){return new Promise((res,rej)=>{if(!this.db)return res({...mem});const o={};const r=this.db.transaction("photos").objectStore("photos").openCursor();r.onsuccess=()=>{const c=r.result;if(c){o[c.key]=c.value;c.continue()}else res(o)};r.onerror=()=>rej(r.error)})},
+  pclear(){return new Promise((res,rej)=>{if(!this.db){for(const k in mem)delete mem[k];return res()}const tx=this.db.transaction("photos","readwrite");tx.objectStore("photos").clear();tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}};
+const mem={};
 let saveT;
 let storageOK=false,dirty=0;
 function save(){dirty++;showWarn();clearTimeout(saveT);saveT=setTimeout(()=>{const s=JSON.stringify(data);
@@ -184,8 +217,8 @@ async function checkStorage(){let ok=false;
   storageOK=ok;showWarn()}
 window.addEventListener("beforeunload",e=>{if(!storageOK&&dirty){e.preventDefault();e.returnValue=""}});
 function normalize(d){const o={};for(const k in d){const i=+k;if(!(i>=1&&i<=1025))continue;const e=d[k]||{};
-  const x={n:+e.n||0,f:+e.f||0,fa:+e.fa||0};if(e.w)x.w=1;if(e.s)x.s=String(e.s);if(e.o)x.o=String(e.o);
-  if(x.n||x.f||x.fa||x.w||x.s||x.o)o[i]=x}return o}
+  const x={n:+e.n||0,f:+e.f||0,fa:+e.fa||0};if(e.w)x.w=1;if(e.s)x.s=String(e.s);if(e.o)x.o=String(e.o);if(+e.p>0)x.p=+e.p;
+  if(x.n||x.f||x.fa||x.w||x.s||x.o||x.p)o[i]=x}return o}
 async function load(){
   try{await DB.open();const s=await DB.get("col");if(s){data=normalize(JSON.parse(s));return}}catch(e){}
   for(const key of ["pokedex-tcg-v2","pokedex-tcg-v1"]){try{const s=localStorage.getItem(key);if(s){data=normalize(JSON.parse(s));save();return}}catch(e){}}
@@ -199,12 +232,12 @@ GENS.forEach((g,k)=>$("gen").add(new Option(`Geração ${k+1}`,k+1)));
 Object.entries(TN).sort((a,b)=>a[1][0].localeCompare(b[1][0])).forEach(([id,[n]])=>$("typ").add(new Option(n,id)));
 let filter="all";const g=$("g"),cards=[];const frag=document.createDocumentFragment();
 NAMES.forEach((nm,k)=>{const i=k+1;const c=document.createElement("div");c.className="c";c.dataset.i=i;
-  c.innerHTML=`<span class="wish">♥</span><img loading="lazy" alt="" src="${SPR(i)}"><div class="num">${pad(i)}</div><div class="nm">${nm}</div><div class="t"><button class="n" data-k="n">N</button><button class="f" data-k="f">F</button><button class="fa" data-k="fa">FA</button></div>`;
+  c.innerHTML=`<span class="cam">📷</span><span class="wish">♥</span><img loading="lazy" alt="" src="${SPR(i)}"><div class="num">${pad(i)}</div><div class="nm">${nm}</div><div class="t"><button class="n" data-k="n">N</button><button class="f" data-k="f">F</button><button class="fa" data-k="fa">FA</button></div>`;
   c.querySelector("img").onerror=function(){this.style.visibility="hidden"};cards.push(c);frag.appendChild(c)});
 g.appendChild(frag);
 const empty=document.createElement("div");empty.className="empty";empty.textContent="Nenhum Pokémon encontrado";g.appendChild(empty);
 const LBL={n:"N",f:"F",fa:"FA"};
-function paint(c){const i=c.dataset.i,d=ent(i);c.classList.toggle("own",owned(i));c.classList.toggle("w",!!d.w);
+function paint(c){const i=c.dataset.i,d=ent(i);c.classList.toggle("own",owned(i));c.classList.toggle("w",!!d.w);c.classList.toggle("ph",d.p>0);
   c.querySelectorAll(".t button").forEach(b=>{const q=d[b.dataset.k]||0;b.classList.toggle("on",q>0);b.textContent=LBL[b.dataset.k]+(q>1?"×"+q:"")})}
 function stats(){let o=0,n=0,f=0,a=0,c=0,w=0;for(const k in data){const d=data[k];if(d.n||d.f||d.fa)o++;if(d.n)n++;if(d.f)f++;if(d.fa)a++;c+=d.n+d.f+d.fa;if(d.w)w++}
   $("cnt").textContent=`${o} / 1025 · ${(o/1025*100).toFixed(1)}%`;$("sn").textContent=n;$("sf").textContent=f;$("sa").textContent=a;$("sc").textContent=c;$("sw").textContent=w;$("pb").style.width=(o/1025*100)+"%"}
@@ -232,15 +265,39 @@ function openP(i){cur=i;const d=ent(i);$("pImg").src=SPR(i);$("pNum").textConten
   $("pS").value=d.s||"";$("pO").value=d.o||"";
   const sets=new Set();for(const k in data)(data[k].s||"").split(",").map(x=>x.trim()).filter(Boolean).forEach(x=>sets.add(x));
   $("setList").innerHTML=[...sets].sort().map(s=>`<option value="${s.replace(/"/g,"&quot;")}">`).join("");
-  paintP();$("dP").showModal()}
+  $("phs").innerHTML="";paintP();loadPh();$("dP").showModal()}
 function paintP(){const d=ent(cur);["n","f","fa"].forEach(k=>$("q"+k).textContent=d[k]||0);
   $("pW").classList.toggle("on",!!d.w);$("pW").textContent=d.w?"♥ Na lista de desejos":"♡ Adicionar aos desejos"}
 function updCard(){const c=cards[cur-1];paint(c);stats()}
-$("dP").addEventListener("click",e=>{const b=e.target.closest(".q button");if(!b)return;const d={...ent(cur)},k=b.dataset.k;d[k]=Math.max(0,(d[k]||0)+ +b.dataset.d);setEnt(cur,d);paintP();updCard()});
+$("dP").addEventListener("click",e=>{const b=e.target.closest(".q button");if(!b)return;const d={...ent(cur)},k=b.dataset.k;d[k]=Math.max(0,(d[k]||0)+ +b.dataset.d);setEnt(cur,d);paintP();updCard();renderPh()});
 $("pW").onclick=()=>{const d={...ent(cur)};d.w=!d.w;setEnt(cur,d);paintP();updCard()};
 $("pS").oninput=()=>{const d={...ent(cur)};d.s=$("pS").value;setEnt(cur,d)};
 $("pO").oninput=()=>{const d={...ent(cur)};d.o=$("pO").value;setEnt(cur,d)};
 $("dP").addEventListener("close",()=>{if(filter!=="all"||$("q").value)apply()});
+
+/* ---------- fotos Full Art ---------- */
+let curPh=[],vIdx=null;
+async function loadPh(){const i=cur;curPh=await DB.pget(i);if(i!==cur)return;renderPh()}
+function renderPh(){const d=ent(cur);$("pPh").style.display=(d.fa>0||curPh.length)?"":"none";
+  $("phs").innerHTML=curPh.map((p,k)=>`<img src="${p.d}" data-k="${k}" alt="Foto ${k+1}">`).join("")+`<button class="add" id="phAdd"><b>+</b>Adicionar foto</button>`}
+function compress(file){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);
+  img.onload=()=>{const M=1400;let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,M/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
+    const cv=document.createElement("canvas");cv.width=w;cv.height=h;cv.getContext("2d").drawImage(img,0,0,w,h);URL.revokeObjectURL(u);res(cv.toDataURL("image/jpeg",.82))};
+  img.onerror=()=>{URL.revokeObjectURL(u);rej()};img.src=u})}
+async function setPhotos(i,arr){await DB.pput(i,arr);const d={...ent(i)};d.p=arr.length;setEnt(i,d);paint(cards[i-1]);if(i===cur){curPh=arr;renderPh()}}
+$("phs").addEventListener("click",e=>{if(e.target.closest("#phAdd"))return $("phIn").click();const im=e.target.closest("img");if(im)openV(cur,+im.dataset.k)});
+$("phIn").onchange=async()=>{const f=$("phIn").files[0];$("phIn").value="";if(!f)return;
+  try{const d=await compress(f);await setPhotos(cur,[...curPh,{id:Date.now(),d}])}catch(e){alert("Não consegui ler essa imagem.")}};
+let vI=0;
+async function openV(i,k){vI=i;vIdx=k;const arr=i===cur?curPh:await DB.pget(i);$("vImg").src=arr[k].d;$("vGo").style.display=$("dP").open?"none":"";$("dV").showModal()}
+$("vDel").onclick=async()=>{if(!confirm("Apagar esta foto?"))return;const arr=(vI===cur?curPh:await DB.pget(vI)).filter((_,k)=>k!==vIdx);await setPhotos(vI,arr);$("dV").close();if($("dG").open)openGal()};
+$("vGo").onclick=()=>{$("dV").close();$("dG").close();openP(vI)};
+async function openGal(){const all=await DB.pall();const ks=Object.keys(all).map(Number).sort((a,b)=>a-b);let n=0,h="";
+  ks.forEach(i=>all[i].forEach((p,k)=>{n++;h+=`<figure data-i="${i}" data-k="${k}"><img src="${p.d}" loading="lazy" alt=""><figcaption>${pad(i)} ${NAMES[i-1]}</figcaption></figure>`}));
+  $("galInfo").textContent=n?`${n} foto${n>1?"s":""} de ${ks.length} Pokémon. Toque para ampliar.`:"Nenhuma foto ainda. Abra a ficha de um Pokémon com Full Art e toque em “Adicionar foto”.";
+  $("gal").innerHTML=h;if(!$("dG").open)$("dG").showModal()}
+$("bGal").onclick=openGal;
+$("gal").addEventListener("click",e=>{const f=e.target.closest("figure");if(f)openV(+f.dataset.i,+f.dataset.k)});
 
 /* ---------- estatísticas ---------- */
 function srow(label,o,t,color){const p=t?o/t*100:0;return `<div class="sr"><span>${label}</span><div class="bar"><i style="width:${p}%;${color?"background:"+color:""}"></i></div><b>${o}/${t}</b></div>`}
@@ -256,11 +313,16 @@ $("bStats").onclick=()=>{let h="",o=0,n=0,f=0,a=0,c=0,w=0;
 
 /* ---------- backup ---------- */
 const msg=t=>$("bMsg").textContent=t;
-function restore(txt){try{const d=JSON.parse(txt);if(typeof d!=="object"||!d)throw 0;
-  if(!confirm("Substituir a coleção atual por este backup?"))return;data=normalize(d);save();refresh();msg("✅ Backup restaurado.")}catch(e){msg("❌ Backup inválido.")}}
+async function restore(txt){let d;try{d=JSON.parse(txt);if(typeof d!=="object"||!d)throw 0}catch(e){return msg("❌ Backup inválido.")}
+  if(!confirm("Substituir a coleção atual por este backup?"))return;
+  if(d.v===2){data=normalize(d.col||{});if(d.photos){await DB.pclear();for(const k in d.photos)await DB.pput(+k,d.photos[k])}}else data=normalize(d);
+  save();refresh();msg("✅ Backup restaurado.")}
+async function fullBackup(){return JSON.stringify({v:2,col:data,photos:await DB.pall()})}
 $("bData").onclick=()=>{msg("");$("tIn").style.display=$("bPasteOk").style.display="none";$("dB").showModal()};
 $("warnBk").onclick=()=>$("bDown").click();
-$("bDown").onclick=async()=>{dirty=0;showWarn();const s=JSON.stringify(data),name=`pokedex-tcg-backup-${new Date().toISOString().slice(0,10)}.json`;
+$("bDown").onclick=async()=>{dirty=0;showWarn();const s=await fullBackup(),name=`pokedex-tcg-backup-${new Date().toISOString().slice(0,10)}.json`;
+  if(IS_APP){try{const {Filesystem,Share}=Capacitor.Plugins;const r=await Filesystem.writeFile({path:name,data:s,directory:"CACHE",encoding:"utf8"});
+    await Share.share({title:"Backup Pokédex TCG",url:r.uri,dialogTitle:"Salvar backup em…"});msg("Escolha onde guardar (Drive, e-mail…).")}catch(e){if(!/cancel/i.test(e&&e.message||""))msg("❌ Não consegui salvar: "+(e&&e.message||e))}return}
   const file=new File([s],name,{type:"application/json"});
   if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:"Backup Pokédex TCG"});return}catch(e){if(e.name==="AbortError")return}}
   const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);msg("Arquivo salvo.")};
@@ -276,7 +338,7 @@ $("bImgs").onclick=async()=>{if(!("caches" in window)){$("imgSt").textContent="I
   await Promise.all(Array.from({length:8},worker));$("bImgs").disabled=false;$("imgSt").textContent=fail?`Pronto, ${fail} falharam. Tente de novo.`:"✅ Todas salvas."};
 
 /* ---------- iniciar ---------- */
-if(IS_APP){$("offSec").style.display="none";$("bDown").style.display="none"}
+if(IS_APP){$("offSec").style.display="none";$("bDown").textContent="📤 Salvar/enviar backup (com fotos)"}else $("bDown").textContent="⬇️ Salvar arquivo de backup (com fotos)"
 load().then(async()=>{refresh();await checkStorage();dirty=0;showWarn()});
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>

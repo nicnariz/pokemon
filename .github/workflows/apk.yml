@@ -38,7 +38,7 @@ jobs:
           cp -r index.html sw.js manifest.webmanifest icon-192.png icon-512.png sprites build/www/
           cd build
           npm init -y >/dev/null
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7
           cat > capacitor.config.json <<'JSON'
           {
             "appId": "io.github.nicnariz.pokedextcg",
@@ -49,6 +49,8 @@ jobs:
           JSON
           npx cap add android
           npx cap sync android
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#&\n    <uses-permission android:name="android.permission.CAMERA" />#' android/app/src/main/AndroidManifest.xml
+          grep -c CAMERA android/app/src/main/AndroidManifest.xml
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           cp -r ../android-icons/* android/app/src/main/res/
           sed -i "s/versionCode [0-9]*/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
