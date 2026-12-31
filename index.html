@@ -197,8 +197,8 @@ textarea.full{height:70px;resize:vertical}
   <p class="mut">Mande para um amigo pelo WhatsApp, Instagram, e-mail…</p>
   <div class="btns" style="flex-direction:column">
     <button id="shImg">🖼️ Imagem com todos os Pokémon (coloridos = tenho)</button>
-    <button id="shTxt">📝 Lista completa em texto (tenho e faltam)</button>
-    <button id="shMiss">🔍 Só a lista do que me falta</button>
+    <button id="shTxt">📄 Arquivo .txt com tudo (tenho e faltam)</button>
+    <button id="shMiss">📄 Arquivo .txt só com o que falta</button>
   </div>
   <p class="mut" id="shSt" style="margin-top:10px"></p>
 </dialog>
@@ -435,18 +435,20 @@ async function makeImage(){const COLS=32,S=40,PAD=30,TOP=190,rows=Math.ceil(1025
 $("shImg").onclick=async()=>{$("shImg").disabled=true;try{const cv=await makeImage();$("shSt").textContent="";
   const url=cv.toDataURL("image/png");const blob=await (await fetch(url)).blob();await shareFile(`colecao-pokemon-tcg.png`,url.split(",")[1],"image/png",blob)}
   catch(e){$("shSt").textContent="❌ "+(e&&e.message||e)}$("shImg").disabled=false};
-function listText(){let o=[],miss=[];for(let i=1;i<=1025;i++)(owned(i)?o:miss).push(i);
-  const fmt=i=>{const d=ent(i);const t=["n","f","fa"].filter(k=>d[k]>0).map(k=>LBL[k]).join("/");return `${pad(i)} ${NAMES[i-1]}${t?" ("+t+")":""}`};
-  return `Minha coleção Pokémon TCG: ${o.length}/1025 (${(o.length/1025*100).toFixed(1)}%)\n\nTENHO (${o.length}):\n${o.map(fmt).join("\n")}\n\nFALTAM (${miss.length}):\n${miss.map(fmt).join("\n")}`}
-$("shTxt").onclick=async()=>{const t=listText();
-  if(IS_APP){try{await Capacitor.Plugins.Share.share({title:"Minha coleção Pokémon TCG",text:t,dialogTitle:"Compartilhar com…"})}catch(e){}return}
-  if(navigator.share){try{await navigator.share({title:"Minha coleção Pokémon TCG",text:t});return}catch(e){if(e.name==="AbortError")return}}
-  try{await navigator.clipboard.writeText(t);$("shSt").textContent="📋 Lista copiada."}catch(e){$("shSt").textContent="Não consegui copiar."}};
-$("shMiss").onclick=async()=>{const miss=[];for(let i=1;i<=1025;i++)if(!owned(i))miss.push(`${pad(i)} ${NAMES[i-1]}`);
-  const t=`Pokémon que ainda me faltam no TCG (${miss.length}):\n${miss.join("\n")}`;
-  if(IS_APP){try{await Capacitor.Plugins.Share.share({title:"O que me falta",text:t,dialogTitle:"Compartilhar com…"})}catch(e){}return}
-  if(navigator.share){try{await navigator.share({text:t});return}catch(e){if(e.name==="AbortError")return}}
-  try{await navigator.clipboard.writeText(t);$("shSt").textContent="📋 Lista copiada."}catch(e){}};
+function listText(onlyMiss){let o=[],miss=[];for(let i=1;i<=1025;i++)(owned(i)?o:miss).push(i);
+  const fmt=i=>{const d=ent(i);const t=[["n","Normal"],["f","Foil"],["fa","Full Art"]].filter(([k])=>d[k]>0).map(([k,l])=>`${l} x${d[k]}`).join(", ");
+    return `${pad(i)} ${NAMES[i-1]}${t?"  |  "+t:""}${d.s?"  |  Sets: "+d.s:""}${d.w?"  |  ♥ desejo":""}`};
+  const dt=new Date().toLocaleDateString("pt-BR");let c=0;for(const k in data){const d=data[k];c+=d.n+d.f+d.fa}
+  const head=`POKÉDEX TCG - ${dt}\r\nTenho ${o.length} de 1025 Pokémon (${(o.length/1025*100).toFixed(1)}%) · ${c} cartas\r\n`;
+  const ms=`FALTAM (${miss.length})\r\n${"-".repeat(40)}\r\n${miss.map(i=>`${pad(i)} ${NAMES[i-1]}${ent(i).w?"  ♥":""}`).join("\r\n")}\r\n`;
+  if(onlyMiss)return head+"\r\n"+ms;
+  return head+`\r\nTENHO (${o.length})\r\n${"-".repeat(40)}\r\n${o.map(fmt).join("\r\n")}\r\n\r\n`+ms}
+const b64u=t=>{const by=new TextEncoder().encode(t);let s="";for(let i=0;i<by.length;i+=8192)s+=String.fromCharCode(...by.subarray(i,i+8192));return btoa(s)};
+async function shareTxt(onlyMiss){const t="\ufeff"+listText(onlyMiss);const name=onlyMiss?"pokedex-tcg-faltam.txt":"pokedex-tcg-colecao.txt";
+  try{await shareFile(name,b64u(t),"text/plain",new Blob([t],{type:"text/plain;charset=utf-8"}));if(!IS_APP)$("shSt").textContent="📄 Arquivo "+name+" gerado."}
+  catch(e){if(!/cancel/i.test(e&&e.message||""))$("shSt").textContent="❌ "+(e&&e.message||e)}}
+$("shTxt").onclick=()=>shareTxt(false);
+$("shMiss").onclick=()=>shareTxt(true);
 
 /* ---------- estatísticas ---------- */
 function srow(label,o,t,color){const p=t?o/t*100:0;return `<div class="sr"><span>${label}</span><div class="bar"><i style="width:${p}%;${color?"background:"+color:""}"></i></div><b>${o}/${t}</b></div>`}
