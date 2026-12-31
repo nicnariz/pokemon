@@ -55,6 +55,10 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:
 #dV .btns{justify-content:space-between}
 .phs .ph{position:relative}.phs .ph span{position:absolute;left:4px;bottom:4px;font-size:9px;font-weight:700;color:#111;padding:1px 5px;border-radius:5px}
 #mK button{padding:9px 0;font-size:13px}
+.cand{display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin-bottom:6px;padding:6px 10px}
+.cand img{width:48px;height:48px;image-rendering:pixelated}
+.cand b{flex:1}.cand small{color:var(--mut)}
+.cand.best{border-color:var(--n)}
 footer button{font-size:12px;padding:8px 8px}
 .c img{width:72px;height:72px;image-rendering:pixelated;opacity:.9;filter:brightness(0) invert(1);transition:.2s}
 .c.own img{opacity:1;filter:none}
@@ -112,6 +116,7 @@ textarea.full{height:70px;resize:vertical}
   </div>
   <div class="row">
     <input id="q" type="search" placeholder="Buscar nome, nº ou set" autocomplete="off">
+    <button id="bId" title="Identificar carta pela foto" style="display:none;padding:8px 10px">📷</button>
     <select id="gen"><option value="0">Geração</option></select>
     <select id="typ"><option value="0">Tipo</option></select>
   </div>
@@ -173,6 +178,17 @@ textarea.full{height:70px;resize:vertical}
   <label class="fld" for="mN">Número da carta</label>
   <input id="mN" class="full" placeholder="Ex.: 025/165" inputmode="text">
   <div class="btns" style="justify-content:flex-end"><button data-close>Cancelar</button><button id="mOk" style="background:var(--n);border-color:var(--n);color:#08130a;font-weight:700">Salvar</button></div>
+</dialog>
+
+<dialog id="dId">
+  <button class="x" data-close>✕</button>
+  <h2>Identificar carta</h2>
+  <img id="idImg" alt="" style="width:100%;max-height:30vh;object-fit:contain;border-radius:10px;background:var(--card2)">
+  <p id="idSt" class="mut" style="margin:10px 0 6px"></p>
+  <div id="idC"></div>
+  <label class="fld" for="idQ">Não é nenhum desses? Procure pelo nome:</label>
+  <input id="idQ" class="full" list="nameList" placeholder="Digite o nome do Pokémon">
+  <datalist id="nameList"></datalist>
 </dialog>
 
 <dialog id="dSh">
@@ -313,8 +329,8 @@ const meta=p=>[KL[pk(p)],p.c,p.num&&("nº "+p.num)].filter(Boolean).join(" · ")
 let curPh=[],vIdx=null,vI=0,edit=null;
 async function loadPh(){const i=cur;curPh=await DB.pget(i);if(i!==cur)return;renderPh()}
 function renderPh(){$("phs").innerHTML=curPh.map((p,k)=>`<div class="ph"><img src="${p.d}" data-k="${k}" alt=""><span style="background:${KC[pk(p)]}">${KL[pk(p)]}</span></div>`).join("")+`<button class="add" id="phAdd"><b>+</b>Adicionar foto</button>`}
-function compress(file){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);
-  img.onload=()=>{const M=1400;let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,M/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
+function compress(file,M=1400){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);
+  img.onload=()=>{let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,M/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
     const cv=document.createElement("canvas");cv.width=w;cv.height=h;cv.getContext("2d").drawImage(img,0,0,w,h);URL.revokeObjectURL(u);res(cv.toDataURL("image/jpeg",.82))};
   img.onerror=()=>{URL.revokeObjectURL(u);rej()};img.src=u})}
 async function setPhotos(i,arr){await DB.pput(i,arr);const d={...ent(i)};d.p=arr.length;setEnt(i,d);paint(cards[i-1]);if(i===cur){curPh=arr;renderPh()}}
@@ -349,6 +365,47 @@ $("galF").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)
 $("bGal").onclick=openGal;
 $("bShare").onclick=()=>{$("shSt").textContent="";$("dSh").showModal()};
 $("gal").addEventListener("click",e=>{const f=e.target.closest("figure");if(f)openV(+f.dataset.i,+f.dataset.k)});
+
+/* ---------- identificar carta (OCR no celular) ---------- */
+const NORM=NAMES.map(n=>n.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/♀/g," f").replace(/♂/g," m").replace(/[^a-z0-9 ]/g,""));
+function lev(a,b){if(a===b)return 0;const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,j)=>j);
+  for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+const simil=(a,b)=>1-lev(a,b)/Math.max(a.length,b.length);
+const SKIP=/evolve|evolui|evolution|weakness|fraqueza|resistance|resist|retreat|recuo|illus|pokemon|trainer|treinador|energy|energia|basic|basico|stage|estagio|ability|habilidade/;
+function identify(lines){ // lines: [{text, top(0..1)}]
+  const best=new Array(1025).fill(0);
+  lines.forEach(({text,top})=>{const t=text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/♀/g," f").replace(/♂/g," m").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+    if(!t||t.length<3||SKIP.test(t))return;const w=t.split(" ").filter(x=>x.length>1);const grams=new Set([t]);
+    for(let k=0;k<w.length;k++){grams.add(w[k]);if(k+1<w.length)grams.add(w[k]+" "+w[k+1]);if(k+2<w.length)grams.add(w[k]+" "+w[k+1]+" "+w[k+2])}
+    const pos=top==null?1:top<.2?1.15:top<.35?1:.8;
+    NORM.forEach((nm,i)=>{if(Math.abs(nm.length-t.length)>12&&!t.includes(nm.slice(0,3)))return;let sc=0;
+      for(const g of grams){if(g.length<3)continue;const x=simil(g,nm)*(nm.length<4&&g!==nm?.8:1);if(x>sc)sc=x}
+      sc*=pos;if(sc>best[i])best[i]=sc})});
+  return best.map((s,i)=>({i:i+1,s})).filter(x=>x.s>=.6).sort((a,b)=>b.s-a.s).slice(0,4)}
+function findNum(text){const m=text.match(/\b([A-Z]{0,4}\d{1,3})\s*\/\s*([A-Z]{0,4}\d{1,3})\b/i);if(m)return `${m[1]}/${m[2]}`.toUpperCase();
+  const m2=text.match(/\b(SVP|SWSH|SM|XY|BW)\s?-?\s?(\d{1,3})\b/i);return m2?(m2[1]+m2[2]).toUpperCase():""}
+let idPending=null;
+$("nameList").innerHTML=NAMES.map((n,k)=>`<option value="${pad(k+1)} ${n}">`).join("");
+function pickId(i){const p=idPending;$("dId").close();openP(i);setTimeout(()=>openM(i,null,p),50)}
+$("idC").addEventListener("click",e=>{const b=e.target.closest(".cand");if(b)pickId(+b.dataset.i)});
+$("idQ").addEventListener("change",()=>{const v=$("idQ").value.trim().toLowerCase();const m=v.match(/^#?0*(\d+)/);let i=m?+m[1]:NAMES.findIndex(n=>n.toLowerCase()===v)+1;
+  if(i>=1&&i<=1025)pickId(i)});
+const idIn=document.createElement("input");idIn.type="file";idIn.accept="image/*";idIn.hidden=true;document.body.appendChild(idIn);
+$("bId").onclick=()=>idIn.click();
+idIn.onchange=async()=>{const f=idIn.files[0];idIn.value="";if(!f)return;
+  $("idC").innerHTML="";$("idQ").value="";$("idSt").textContent="⏳ Lendo a carta…";$("dId").showModal();
+  try{const [small,big]=await Promise.all([compress(f),compress(f,2000)]);$("idImg").src=small;idPending={id:Date.now(),d:small};
+    const {Filesystem}=Capacitor.Plugins;const r=await Filesystem.writeFile({path:"ocr.jpg",data:big.split(",")[1],directory:"CACHE"});
+    const res=await Capacitor.Plugins.TextRecognition.processImage({path:r.uri,script:"LATIN"});
+    const H=Math.max(1,...(res.blocks||[]).map(b=>b.boundingBox?b.boundingBox.bottom||0:0));
+    const lines=[];(res.blocks||[]).forEach(b=>(b.lines||[{text:b.text,boundingBox:b.boundingBox}]).forEach(l=>{const bb=l.boundingBox||b.boundingBox;lines.push({text:l.text,top:bb?bb.top/H:null})}));
+    if(!lines.length&&res.text)res.text.split("\n").forEach(t=>lines.push({text:t,top:null}));
+    const num=findNum(res.text||"");if(num)idPending.num=num;
+    const c=identify(lines);
+    if(!c.length){$("idSt").textContent="Não consegui reconhecer o nome. Tente uma foto mais de perto e com boa luz, ou procure abaixo.";return}
+    $("idSt").textContent=`Encontrei${num?" (carta nº "+num+")":""}. Toque no Pokémon certo:`;
+    $("idC").innerHTML=c.map((x,k)=>`<button class="cand${k?"":" best"}" data-i="${x.i}"><img src="${SPR(x.i)}" alt=""><b>${pad(x.i)} ${NAMES[x.i-1]}</b><small>${owned(x.i)?"✓ já tem":"falta"}</small></button>`).join("")}
+  catch(e){$("idSt").textContent="❌ Erro ao ler: "+(e&&e.message||e)}};
 
 /* ---------- compartilhar ---------- */
 async function shareFile(name,base64,mime,blob){
@@ -430,7 +487,7 @@ $("bImgs").onclick=async()=>{if(!("caches" in window)){$("imgSt").textContent="I
   await Promise.all(Array.from({length:8},worker));$("bImgs").disabled=false;$("imgSt").textContent=fail?`Pronto, ${fail} falharam. Tente de novo.`:"✅ Todas salvas."};
 
 /* ---------- iniciar ---------- */
-if(IS_APP){$("offSec").style.display="none";$("bDown").textContent="📤 Salvar/enviar backup (com fotos)"}else $("bDown").textContent="⬇️ Salvar arquivo de backup (com fotos)"
+if(IS_APP){$("bId").style.display="";$("offSec").style.display="none";$("bDown").textContent="📤 Salvar/enviar backup (com fotos)"}else $("bDown").textContent="⬇️ Salvar arquivo de backup (com fotos)"
 load().then(async()=>{refresh();await checkStorage();dirty=0;showWarn()});
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
